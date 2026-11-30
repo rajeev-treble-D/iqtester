@@ -5,12 +5,15 @@ import { webContentPolicy } from './security.js';
 /**
  * Serves the built web client (client/dist) from the API process, so the
  * whole app can run as one service on one origin. Mount it after the API routes.
+ *
+ * The admin panel's build is served the same way under /admin, with a policy
+ * of its own (middleware/adminPanel.js).
  */
-export function webClient(dir) {
+export function webClient(dir, { policy = webContentPolicy } = {}) {
   const root = path.resolve(dir);
   const router = Router();
 
-  router.use(webContentPolicy);
+  router.use(policy);
 
   router.use(
     express.static(root, {

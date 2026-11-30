@@ -9,7 +9,7 @@ const questionSchema = new Schema(
     category: { type: String, required: true, enum: CATEGORIES },
     difficulty: { type: Number, required: true, min: 1, max: 5 },
     // Prompt / option content are nested unions validated by the zod schema
-    // (src/schemas/question.js) before every write (seed script, future admin API).
+    // (src/schemas/question.js) before every write (seed script, admin API).
     prompt: { type: Schema.Types.Mixed, required: true },
     options: {
       type: [
@@ -26,8 +26,13 @@ const questionSchema = new Schema(
       b: { type: Number, required: true },
       c: { type: Number, required: true },
     },
+    // active: quizzes draw from it. draft: hidden while it is being written.
+    // retired: deleted in the admin panel; kept so finished attempts still score.
     status: { type: String, enum: QUESTION_STATUSES, default: 'active' },
     version: { type: Number, default: 1 },
+    // When it was last created or changed in the admin panel. From then on
+    // `npm run seed` leaves it alone instead of putting the authored text back.
+    editedAt: { type: Date, default: null },
     stats: {
       shown: { type: Number, default: 0 },
       correct: { type: Number, default: 0 },

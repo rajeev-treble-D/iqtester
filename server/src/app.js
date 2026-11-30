@@ -5,12 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './lib/errors.js';
 import { logger } from './lib/logger.js';
-import { apiLimiter, corsPolicy, noStore, securityHeaders } from './middleware/security.js';
+import { ADMIN_PATH, adminPanel } from './middleware/adminPanel.js';
+import { adminCorsPolicy, apiLimiter, corsPolicy, noStore, securityHeaders } from './middleware/security.js';
 import { webClient } from './middleware/webClient.js';
+import { adminRouter } from './routes/admin.js';
 import { attemptsRouter } from './routes/attempts.js';
 import { quizzesRouter } from './routes/quizzes.js';
 
-export function createApp({ webDir } = {}) {
+export function createApp({ webDir, adminDir, jwtSecret = env.JWT_SECRET } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -34,15 +36,35 @@ export function createApp({ webDir } = {}) {
     res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
   });
 
+  // The admin panel's API comes first because it takes larger bodies than the
+  // public one: a question with figures can run to tens of kilobytes.
+  app.use(
+    '/api/v1/admin',
+    adminCorsPolicy,
+    noStore,
+    apiLimiter,
+    express.json({ limit: '256kb' }),
+    adminRouter(jwtSecret),
+  );
+
   app.use('/api', corsPolicy, noStore, apiLimiter, express.json({ limit: '10kb' }));
   app.use('/api/v1/quizzes', quizzesRouter);
   app.use('/api/v1/attempts', attemptsRouter);
 
-  if (webDir) {
-    // An unknown API path is a JSON 404, never the web page.
-    app.use('/api', notFoundHandler);
-    app.use(webClient(webDir));
+  // An unknown API path is a JSON 404, never a web page.
+  if (webDir || adminDir) app.use('/api', notFoundHandler);
+
+  if (adminDir) {
+    // The panel's pages live inside /admin/, so the bare address moves there.
+    app.get(ADMIN_PATH, (req, res, next) => {
+      if (req.path.endsWith('/')) next();
+      else res.redirect(`${ADMIN_PATH}/`);
+    });
+    // Before the site: its catch-all would answer /admin with the site's page.
+    app.use(ADMIN_PATH, adminPanel(adminDir));
   }
+
+  if (webDir) app.use(webClient(webDir));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

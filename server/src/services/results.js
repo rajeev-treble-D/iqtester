@@ -1,5 +1,5 @@
 import { quizById } from '../config/quizzes.js';
-import { DIMENSIONS, TRAITS, statementByKey } from '../content/statements.js';
+import { DIMENSIONS, TRAITS } from '../content/statements.js';
 import { AREAS } from '../schemas/index.js';
 import { MAX_LEVEL, MIN_LEVEL } from './difficulty.js';
 import { estimateTheta, iqToPercentile, normalCdf, thetaToIq } from './scoring.js';
@@ -16,6 +16,8 @@ import { estimateTheta, iqToPercentile, normalCdf, thetaToIq } from './scoring.j
  *
  * The wording is stored with the numbers, so a result always reads the way it
  * did when the person first saw it.
+ *
+ * `statements` is the bank's lookup of statements by key (questionBank.js).
  */
 
 const percent = (fraction) => Math.round(fraction * 100);
@@ -39,10 +41,10 @@ export function scoredResponses(items, questions) {
 }
 
 /** Answered statements with their content, skipping any that no longer exist. */
-function answeredStatements(items) {
+function answeredStatements(items, statements) {
   return items.flatMap((item) => {
     if (item.kind !== 'statement' || item.choice === null) return [];
-    const statement = statementByKey(item.ref);
+    const statement = statements.get(item.ref);
     return statement ? [{ item, statement }] : [];
   });
 }
@@ -51,8 +53,8 @@ function answeredStatements(items) {
 export const agreement = (item) => 4 - item.choice;
 
 /** Self-rating answers so far, as agreement values. */
-export function selfRatings(items) {
-  return answeredStatements(items)
+export function selfRatings(items, statements) {
+  return answeredStatements(items, statements)
     .filter(({ statement }) => statement.set === 'self')
     .map(({ item }) => agreement(item));
 }
@@ -61,9 +63,9 @@ export function selfRatings(items) {
  * How strongly each mindset difficulty shows, 0-100, overall and per facet.
  * @returns {Map<string, { concern: number, facets: Map<string, number> }>}
  */
-export function traitConcerns(items) {
+export function traitConcerns(items, statements) {
   const byTrait = new Map();
-  for (const { item, statement } of answeredStatements(items)) {
+  for (const { item, statement } of answeredStatements(items, statements)) {
     if (statement.kind !== 'likert' || !TRAITS[statement.set]) continue;
     const value = (statement.reverse ? 4 - agreement(item) : agreement(item)) / 4;
     const trait = byTrait.get(statement.set) ?? { all: [], facets: new Map() };
@@ -80,9 +82,9 @@ export function traitConcerns(items) {
 }
 
 /** How often each option of each style dimension was picked. */
-function styleTallies(items) {
+function styleTallies(items, statements) {
   const byDimension = new Map();
-  for (const { item, statement } of answeredStatements(items)) {
+  for (const { item, statement } of answeredStatements(items, statements)) {
     if (statement.kind !== 'choice') continue;
     const picked = item.order?.[item.choice];
     if (!picked) continue;
@@ -135,9 +137,9 @@ const MINDSET_AXES = ['confidence', 'procrastination', 'stress', 'career'];
  * higher is better. `value` is null for an axis with no answers yet, which is
  * how the mid-quiz profile screen shows what is still to come.
  */
-export function profileAxes(items, questions) {
+export function profileAxes(items, questions, statements) {
   const responses = scoredResponses(items, questions);
-  const concerns = traitConcerns(items);
+  const concerns = traitConcerns(items, statements);
   return [
     ...SKILL_AXES.map(({ id, label, areas }) => {
       const own = responses.filter((r) => areas.includes(r.area));
@@ -198,8 +200,8 @@ function dimensionResult(id, tally = new Map()) {
   return { id, label: meta.label, total, options, top: leaders.length === 1 ? leaders[0].id : null };
 }
 
-function stylePart(quiz, items) {
-  const tallies = styleTallies(items);
+function stylePart(quiz, items, statements) {
+  const tallies = styleTallies(items, statements);
   const dimensions = quiz.dimensions.map((id) => dimensionResult(id, tallies.get(id)));
   const leanOf = (d) => d.options.find((o) => o.id === d.top);
 
@@ -225,9 +227,9 @@ function stylePart(quiz, items) {
 
 /* ------------------------------------------------------------ mindset */
 
-function mindsetPart(quiz, items) {
+function mindsetPart(quiz, items, statements) {
   const meta = TRAITS[quiz.trait];
-  const scores = traitConcerns(items).get(quiz.trait) ?? { concern: 0, facets: new Map() };
+  const scores = traitConcerns(items, statements).get(quiz.trait) ?? { concern: 0, facets: new Map() };
   const level = band(scores.concern);
   const [headline, summary] = meta.bands[level];
   return {
@@ -246,7 +248,7 @@ function mindsetPart(quiz, items) {
 
 /* ------------------------------------------------------------ putting it together */
 
-export function buildResult(quiz, attempt, questions, durationMs) {
+export function buildResult(quiz, attempt, questions, statements, durationMs) {
   const base = { kind: quiz.kind, quizId: quiz.id, title: quiz.title, durationMs };
   const { items } = attempt;
 
@@ -256,9 +258,9 @@ export function buildResult(quiz, attempt, questions, durationMs) {
 
     case 'general': {
       const ability = abilityPart(items, questions);
-      const profile = profileAxes(items, questions);
-      const concerns = traitConcerns(items);
-      const tallies = styleTallies(items);
+      const profile = profileAxes(items, questions, statements);
+      const concerns = traitConcerns(items, statements);
+      const tallies = styleTallies(items, statements);
       return {
         ...base,
         scoreLabel: quiz.scoreLabel,
@@ -282,10 +284,10 @@ export function buildResult(quiz, attempt, questions, durationMs) {
     }
 
     case 'style':
-      return { ...base, ...stylePart(quiz, items) };
+      return { ...base, ...stylePart(quiz, items, statements) };
 
     case 'mindset':
-      return { ...base, ...mindsetPart(quiz, items) };
+      return { ...base, ...mindsetPart(quiz, items, statements) };
 
     default:
       throw new Error(`quiz ${quiz.id} has unknown kind "${quiz.kind}"`);

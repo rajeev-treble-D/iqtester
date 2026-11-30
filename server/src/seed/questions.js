@@ -6,6 +6,7 @@ import {
   fig,
   figureOption as f,
   line,
+  ngon,
   poly,
   square,
   textOption as t,
@@ -13,6 +14,7 @@ import {
   tri,
   windowOf,
 } from './shapes.js';
+import { defaultIrt } from '../services/scoring.js';
 import { ROOT_CAUSE, STRATEGY } from './scenarios.js';
 
 /**
@@ -39,11 +41,7 @@ function build({ key, category, difficulty, prompt, options }) {
     prompt,
     options: options.map((content, i) => ({ id: idAt(i), content })),
     answerId: idAt(0),
-    irt: {
-      a: 1.1,
-      b: (difficulty - 3) * 0.9,
-      c: Math.round((1 / options.length) * 1000) / 1000,
-    },
+    irt: defaultIrt(difficulty, options.length),
   };
 }
 
@@ -107,7 +105,7 @@ const LOGIC = [
     'logic-order-race',
     2,
     'Who finished third?',
-    'Mia finished before Leo. Sam finished after Leo. Kai finished after Mia but before Leo.',
+    'Four runners finished a race. Mia finished before Leo. Sam finished after Leo. Kai finished after Mia but before Leo.',
     'Leo',
     ['Mia', 'Kai', 'Sam', 'It cannot be known'],
   ),
@@ -199,7 +197,7 @@ const LOGIC = [
     'logic-chess-cricket',
     4,
     'Which statement must be true?',
-    'In one class, everyone who plays chess also plays cricket. Nobody who plays cricket plays tennis. Meera plays tennis.',
+    'In one class, everyone who plays chess also plays cricket. Nobody who plays cricket plays tennis. Meera, who is in this class, plays tennis.',
     'Meera does not play chess',
     ['Meera plays chess', 'Meera plays cricket', 'Meera plays chess but not cricket', 'It cannot be known'],
   ),
@@ -230,6 +228,34 @@ const LOGIC = [
     'A says: "B is lying." B says: "C is lying." C says: "A and B are both lying." Each of them is either lying or telling the truth.',
     'Only B',
     ['Only A', 'Only C', 'A and C', 'B and C'],
+  ),
+  // The day after tomorrow is Saturday or Sunday, so today is Thursday or Friday.
+  // Tomorrow is not Friday, so today is not Thursday.
+  logic(
+    'logic-which-day',
+    4,
+    'What day is it today?',
+    'The day after tomorrow is Saturday or Sunday. Tomorrow is not Friday. Today is not Monday.',
+    'Friday',
+    ['Thursday', 'Saturday', 'Wednesday', 'It cannot be known'],
+  ),
+  // Only a vowel with an odd number behind it breaks the rule: check the vowel (A) and the odd number (7).
+  logic(
+    'logic-four-cards',
+    5,
+    'Which cards must be turned over to check the rule?',
+    'Each of four cards has a letter on one side and a number on the other. The rule is: "If a card has a vowel on one side, it has an even number on the other." The cards show A, K, 4 and 7.',
+    'A and 7',
+    ['A and 4', 'A only', 'A, 4 and 7', 'All four'],
+  ),
+  // Asha is 36 and Bela 27. Nine years ago Asha was 27 and Bela was 18, and 36 is twice 18.
+  logic(
+    'logic-two-ages',
+    5,
+    'How old is Asha?',
+    'Asha is twice as old as Bela was when Asha was as old as Bela is now. Their ages add up to 63.',
+    '36',
+    ['27', '30', '42', '45'],
   ),
 ];
 
@@ -269,6 +295,30 @@ const rings = (step, count) =>
   Array.from({ length: count }, (_, i) => circle(150, 100, step * (i + 1) - 2, { sw: 2 }));
 const ringHole = { x: 196, y: 110, w: 80, h: 60 };
 
+// Diagonal stripes, `step` apart along the bottom edge. They rise to the right unless `falling`.
+const stripes = (step, falling = false) =>
+  Array.from({ length: Math.ceil(500 / step) + 1 }, (_, i) => {
+    const x = -200 + i * step;
+    return falling ? line(x, 0, x + 200, 200, 3) : line(x, 200, x + 200, 0, 3);
+  });
+const stripeHole = { x: 170, y: 90, w: 80, h: 60 };
+
+// Checkerboard of solid squares. `odd` picks the other colouring.
+const tile = (x, y, w, h) => ({ t: 'rect', x, y, w, h, fill: 'solid', sw: 0 });
+const checker = (size, odd = 0) =>
+  grid([Math.ceil(300 / size), Math.ceil(200 / size)], (c, r) =>
+    (c + r) % 2 === odd ? tile(c * size, r * size, size, size) : null,
+  ).filter(Boolean);
+const checkerHole = { x: 180, y: 100, w: 80, h: 60 };
+
+// Dots 20 apart, with every second row moved half a step sideways (like bricks in a wall).
+const brickDots = (shiftOdd = true, radius = 3.5) =>
+  grid([16, 10], (c, r) => dot(c * 20 + ((r % 2 === 1) === shiftOdd ? 0 : 10), 10 + r * 20, radius));
+const brickHole = { x: 175, y: 100, w: 80, h: 60 };
+
+// The dot lattice again, with big and small dots. `big(c, r)` says which are big.
+const sizedDots = (big) => grid([15, 10], (c, r) => dot(10 + c * 20, 10 + r * 20, big(c, r) ? 6 : 2.5));
+
 const PATTERN = [
   pattern('pattern-dot-lattice', 1, dotLattice, dotHole, [
     // twice as dense
@@ -295,6 +345,55 @@ const PATTERN = [
     windowOf(rings(14, 14), { ...ringHole, x: 110, y: 70 }),
     // straight lines at the right spacing
     piece(80, 60, Array.from({ length: 12 }, (_, i) => line(-70 + i * 20, 70, i * 20, -10, 2))),
+  ]),
+  pattern('pattern-diagonal-stripes', 1, stripes(24), stripeHole, [
+    // sloping the other way
+    windowOf(stripes(24, true), stripeHole),
+    // twice as dense
+    windowOf(stripes(12), stripeHole),
+    // twice as far apart
+    windowOf(stripes(48), stripeHole),
+    // upright
+    piece(80, 60, [10, 30, 50, 70].map((x) => line(x, 0, x, 60, 3))),
+    // lying flat
+    piece(80, 60, [10, 30, 50].map((y) => line(0, y, 80, y, 3))),
+  ]),
+  pattern('pattern-checkerboard', 2, checker(20), checkerHole, [
+    // black and white swapped
+    windowOf(checker(20, 1), checkerHole),
+    // squares half the size
+    windowOf(checker(10), checkerHole),
+    // squares twice the size
+    windowOf(checker(40), checkerHole),
+    // upright bars
+    piece(80, 60, [0, 40].map((x) => tile(x, 0, 20, 60))),
+    // flat bars
+    piece(80, 60, [0, 40].map((y) => tile(0, y, 80, 20))),
+  ]),
+  pattern('pattern-brick-dots', 3, brickDots(), brickHole, [
+    // the other rows moved sideways
+    windowOf(brickDots(false), brickHole),
+    // no rows moved: a square lattice
+    windowOf(dotLattice, brickHole),
+    // right arrangement, dots too large
+    windowOf(brickDots(true, 6.5), brickHole),
+    // twice as dense
+    piece(80, 60, grid([9, 6], (c, r) => dot(c * 10 + (r % 2 ? 0 : 5), 5 + r * 10, 2.5))),
+    // too sparse
+    piece(80, 60, grid([3, 2], (c, r) => dot(13.33 + c * 26.67 + (r % 2 ? 13.33 : 0), 15 + r * 30, 3.5)).filter((s) => s.cx < 80)),
+  ]),
+  // Big and small dots alternate like the squares of a chessboard.
+  pattern('pattern-big-small-dots', 4, sizedDots((c, r) => (c + r) % 2 === 0), dotHole, [
+    // big and small swapped
+    windowOf(sizedDots((c, r) => (c + r) % 2 === 1), dotHole),
+    // alternating by column only
+    windowOf(sizedDots((c) => c % 2 === 0), dotHole),
+    // alternating by row only
+    windowOf(sizedDots((_, r) => r % 2 === 0), dotHole),
+    // all small
+    windowOf(sizedDots(() => false), dotHole),
+    // all big
+    windowOf(sizedDots(() => true), dotHole),
   ]),
 ];
 
@@ -333,6 +432,25 @@ const STROKES = {
   dot: dot(50, 50, 7),
 };
 const strokes = (...names) => fig(...names.map((n) => STROKES[n]));
+
+// A third figure with no mirror symmetry: a pin with a side arm.
+const pin = [line(50, 22, 50, 80, 4), dot(50, 22, 7), line(50, 52, 72, 52, 4)];
+
+// Regular polygon with `n` sides.
+const gon = (n, fill) => fig(ngon(n, 50, n === 3 ? 56 : 50, 30, { fill }));
+
+// An outline with a small mark inside it.
+const OUTLINES = {
+  circle: [circle(50, 50, 32)],
+  square: [square(50, 50, 29)],
+  triangle: [tri(50, 58, 38)],
+};
+const marks = (cy) => ({
+  dot: [dot(50, cy, 7)],
+  cross: [line(43, cy - 7, 57, cy + 7, 4), line(57, cy - 7, 43, cy + 7, 4)],
+  ring: [circle(50, cy, 8)],
+});
+const marked = (outline, mark) => fig(...OUTLINES[outline], ...marks(outline === 'triangle' ? 60 : 50)[mark]);
 
 const MATRIX = [
   // Left to right: the outline gets filled in.
@@ -403,6 +521,150 @@ const MATRIX = [
       f(strokes('left', 'dot', 'bottom')),
     ],
   ),
+  // Left to right: the same shape, larger.
+  matrix(
+    'matrix-small-to-large',
+    1,
+    2,
+    [fig(circle(50, 50, 12)), fig(circle(50, 50, 32)), fig(square(50, 50, 11)), null],
+    [
+      f(fig(square(50, 50, 30))),
+      f(fig(square(50, 50, 11))),
+      f(fig(circle(50, 50, 32))),
+      f(fig(circle(50, 50, 12))),
+      f(fig(tri(50, 56, 34))),
+      f(fig(square(50, 50, 30, { fill: 'solid' }))),
+    ],
+  ),
+  // Rows: shape. Columns: one, two, three of them.
+  matrix(
+    'matrix-count-up',
+    2,
+    3,
+    [
+      row(circles, 1, 'none'), row(circles, 2, 'none'), row(circles, 3, 'none'),
+      row(squares, 1, 'none'), row(squares, 2, 'none'), row(squares, 3, 'none'),
+      row(triangles, 1, 'none'), row(triangles, 2, 'none'), null,
+    ],
+    [
+      f(row(triangles, 3, 'none')),
+      f(row(triangles, 2, 'none')),
+      f(row(triangles, 4, 'none')),
+      f(row(squares, 3, 'none')),
+      f(row(circles, 3, 'none')),
+      f(row(triangles, 3, 'solid')),
+    ],
+  ),
+  // Left to right: the mirror image.
+  matrix(
+    'matrix-mirror',
+    2,
+    2,
+    [turned(hook, 0), turned(hook, 0, true), turned(pennant, 0), null],
+    [
+      f(turned(pennant, 0, true)),
+      f(turned(pennant, 0)),
+      f(turned(pennant, 180)),
+      f(turned(pennant, 90)),
+      f(turned(pennant, 180, true)),
+      f(turned(pennant, 270, true)),
+    ],
+  ),
+  // Third column = the first two laid on top of each other.
+  matrix(
+    'matrix-overlay-add',
+    3,
+    3,
+    [
+      strokes('top'), strokes('left'), strokes('top', 'left'),
+      strokes('bottom'), strokes('slash'), strokes('bottom', 'slash'),
+      strokes('right'), strokes('dot'), null,
+    ],
+    [
+      f(strokes('right', 'dot')),
+      f(strokes('right')),
+      f(strokes('dot')),
+      f(strokes('left', 'dot')),
+      f(strokes('top', 'right', 'dot')),
+      f(strokes('right', 'slash')),
+    ],
+  ),
+  // Columns: three, four, five sides. Rows: empty, shaded, solid.
+  matrix(
+    'matrix-sides-and-shade',
+    3,
+    3,
+    [
+      gon(3, 'none'), gon(4, 'none'), gon(5, 'none'),
+      gon(3, 'tint'), gon(4, 'tint'), gon(5, 'tint'),
+      gon(3, 'solid'), gon(4, 'solid'), null,
+    ],
+    [
+      f(gon(5, 'solid')),
+      f(gon(5, 'tint')),
+      f(gon(5, 'none')),
+      f(gon(6, 'solid')),
+      f(gon(4, 'solid')),
+      f(gon(3, 'solid')),
+    ],
+  ),
+  // Each row: a quarter turn clockwise at every step.
+  matrix(
+    'matrix-turning-rows',
+    3,
+    3,
+    [
+      turned(hook, 0), turned(hook, 90), turned(hook, 180),
+      turned(pennant, 0), turned(pennant, 90), turned(pennant, 180),
+      turned(pin, 0), turned(pin, 90), null,
+    ],
+    [
+      f(turned(pin, 180)),
+      f(turned(pin, 270)),
+      f(turned(pin, 0)),
+      f(turned(pin, 90)),
+      f(turned(pin, 180, true)),
+      f(turned(pennant, 180)),
+    ],
+  ),
+  // Third column = first minus second: 4 - 1 = 3, 3 - 2 = 1, 4 - 2 = 2.
+  matrix(
+    'matrix-count-subtract',
+    4,
+    3,
+    [
+      row(circles, 4, 'none'), row(circles, 1, 'none'), row(circles, 3, 'none'),
+      row(squares, 3, 'none'), row(squares, 2, 'none'), row(squares, 1, 'none'),
+      row(triangles, 4, 'none'), row(triangles, 2, 'none'), null,
+    ],
+    [
+      f(row(triangles, 2, 'none')),
+      f(row(triangles, 1, 'none')),
+      f(row(triangles, 3, 'none')),
+      f(row(triangles, 4, 'none')),
+      f(row(squares, 2, 'none')),
+      f(row(circles, 2, 'none')),
+    ],
+  ),
+  // Two rules at once: every outline, and every mark, appears once in each row and each column.
+  matrix(
+    'matrix-outline-and-mark',
+    5,
+    3,
+    [
+      marked('circle', 'dot'), marked('square', 'cross'), marked('triangle', 'ring'),
+      marked('square', 'ring'), marked('triangle', 'dot'), marked('circle', 'cross'),
+      marked('triangle', 'cross'), marked('circle', 'ring'), null,
+    ],
+    [
+      f(marked('square', 'dot')),
+      f(marked('square', 'cross')),
+      f(marked('square', 'ring')),
+      f(marked('circle', 'dot')),
+      f(marked('triangle', 'dot')),
+      f(marked('circle', 'cross')),
+    ],
+  ),
 ];
 
 /* ------------------------------------------------------------ spatial */
@@ -410,6 +672,16 @@ const MATRIX = [
 const L_SHAPE = [[0, 0], [0, 1], [0, 2], [1, 2]];
 const F_SHAPE = [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
 const S_SHAPE = [[1, 0], [2, 0], [1, 1], [0, 2], [1, 2]];
+// Four squares.
+const J_SHAPE = [[1, 0], [1, 1], [1, 2], [0, 2]];
+const T_SHAPE = [[0, 0], [1, 0], [2, 0], [1, 1]];
+const O_SHAPE = [[0, 0], [1, 0], [0, 1], [1, 1]];
+const I_SHAPE = [[0, 0], [0, 1], [0, 2], [0, 3]];
+const Z_SHAPE = [[0, 0], [1, 0], [1, 1], [2, 1]];
+// Five squares, none of them the same as its own mirror image.
+const P_SHAPE = [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]];
+const N_SHAPE = [[0, 0], [0, 1], [1, 1], [1, 2], [1, 3]];
+const Y_SHAPE = [[1, 0], [0, 1], [1, 1], [1, 2], [1, 3]];
 
 const SPATIAL = [
   {
@@ -441,6 +713,115 @@ const SPATIAL = [
       f(blocks(F_SHAPE, { rot: 2, flip: true })),
       f(blocks(F_SHAPE, { rot: 3, flip: true })),
       f(blocks(S_SHAPE, { rot: 1 })),
+    ],
+  },
+  {
+    key: 'spatial-same-shape',
+    category: 'spatial',
+    difficulty: 1,
+    prompt: { kind: 'figure', text: 'Which option is this exact shape, only turned?', figure: blocks(L_SHAPE) },
+    options: [
+      f(blocks(L_SHAPE, { rot: 1 })),
+      f(blocks(T_SHAPE)),
+      f(blocks(O_SHAPE)),
+      f(blocks(I_SHAPE, { rot: 1 })),
+      f(blocks(Z_SHAPE)),
+    ],
+  },
+  {
+    key: 'spatial-odd-turn-p',
+    category: 'spatial',
+    difficulty: 3,
+    prompt: { kind: 'text', text: 'Four of these are the same shape, only turned. Which one is different?' },
+    options: [
+      f(blocks(P_SHAPE, { rot: 2, flip: true })),
+      f(blocks(P_SHAPE, { rot: 0 })),
+      f(blocks(P_SHAPE, { rot: 1 })),
+      f(blocks(P_SHAPE, { rot: 2 })),
+      f(blocks(P_SHAPE, { rot: 3 })),
+    ],
+  },
+  {
+    key: 'spatial-turned-not-flipped-n',
+    category: 'spatial',
+    difficulty: 3,
+    prompt: {
+      kind: 'figure',
+      text: 'Which option is this exact shape, turned but not flipped over?',
+      figure: blocks(N_SHAPE),
+    },
+    options: [
+      f(blocks(N_SHAPE, { rot: 1 })),
+      f(blocks(N_SHAPE, { rot: 0, flip: true })),
+      f(blocks(N_SHAPE, { rot: 1, flip: true })),
+      f(blocks(N_SHAPE, { rot: 2, flip: true })),
+      f(blocks(N_SHAPE, { rot: 3, flip: true })),
+      f(blocks(Y_SHAPE, { rot: 1 })),
+    ],
+  },
+  {
+    key: 'spatial-odd-turn-f',
+    category: 'spatial',
+    difficulty: 4,
+    prompt: { kind: 'text', text: 'Four of these are the same shape, only turned. Which one is different?' },
+    options: [
+      f(blocks(F_SHAPE, { rot: 1, flip: true })),
+      f(blocks(F_SHAPE, { rot: 0 })),
+      f(blocks(F_SHAPE, { rot: 1 })),
+      f(blocks(F_SHAPE, { rot: 2 })),
+      f(blocks(F_SHAPE, { rot: 3 })),
+    ],
+  },
+  // The gap is a J: the mirror image of the L. Only the J fits without being flipped over.
+  {
+    key: 'spatial-fill-the-gap',
+    category: 'spatial',
+    difficulty: 4,
+    prompt: {
+      kind: 'figure',
+      text: 'Which piece fills the gap to complete the square? Pieces may be turned, but not flipped over.',
+      figure: {
+        w: 100,
+        h: 100,
+        shapes: [
+          ...[[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]].map(([x, y]) => ({
+            t: 'rect',
+            x: 20 + x * 20,
+            y: 20 + y * 20,
+            w: 20,
+            h: 20,
+            fill: 'tint',
+            sw: 2.5,
+          })),
+          { t: 'rect', x: 20, y: 20, w: 60, h: 60, sw: 1.5 },
+        ],
+      },
+    },
+    options: [
+      f(blocks(J_SHAPE, { rot: 1 })),
+      f(blocks(L_SHAPE, { rot: 1 })),
+      f(blocks(T_SHAPE)),
+      f(blocks(Z_SHAPE)),
+      f(blocks(O_SHAPE)),
+      f(blocks(I_SHAPE)),
+    ],
+  },
+  {
+    key: 'spatial-mirror-turned',
+    category: 'spatial',
+    difficulty: 5,
+    prompt: {
+      kind: 'figure',
+      text: 'Which option is the mirror image of this shape, turned?',
+      figure: blocks(Y_SHAPE),
+    },
+    options: [
+      f(blocks(Y_SHAPE, { rot: 1, flip: true })),
+      f(blocks(Y_SHAPE, { rot: 1 })),
+      f(blocks(Y_SHAPE, { rot: 2 })),
+      f(blocks(Y_SHAPE, { rot: 3 })),
+      f(blocks(N_SHAPE, { rot: 1, flip: true })),
+      f(blocks(P_SHAPE, { rot: 1, flip: true })),
     ],
   },
 ];

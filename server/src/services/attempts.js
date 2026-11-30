@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 import { env } from '../config/env.js';
 import { quizById } from '../config/quizzes.js';
-import { LIKERT, statementByKey } from '../content/statements.js';
+import { LIKERT } from '../content/statements.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { hashToken, newToken, shuffle } from '../lib/random.js';
@@ -10,8 +10,8 @@ import { Attempt } from '../models/Attempt.js';
 import { Question } from '../models/Question.js';
 import { DEFAULT_LEVEL, nextLevel, startLevel } from './difficulty.js';
 import { buildLayout, isAnswerable } from './layout.js';
-import { digitTask, wordTask } from './memory.js';
-import { getBank, getQuestionsByIds, pickQuestion, toPublicQuestion } from './questionBank.js';
+import { listTask, sequenceTask, wordTask } from './memory.js';
+import { getBank, getQuestionsByIds, pickQuestion, shownOrder, toPublicQuestion } from './questionBank.js';
 import { buildResult, profileAxes, selfRatings } from './results.js';
 
 const text = (value) => ({ kind: 'text', text: value });
@@ -75,8 +75,13 @@ async function serve(work, index, now) {
   }
 
   if (step.kind === 'memorize') {
-    const usedWords = draft.items.flatMap((item) => item.data?.word ?? []);
-    const task = step.variant === 'word' ? wordTask(usedWords) : digitTask(draft.level);
+    const usedWords = draft.items.flatMap((item) => [item.data?.word, ...(item.data?.words ?? [])]).filter(Boolean);
+    const task =
+      step.variant === 'word'
+        ? wordTask(usedWords)
+        : step.variant === 'words'
+          ? listTask(draft.level, usedWords)
+          : sequenceTask(draft.level);
     step.data = task.show;
     work.touch(step.pair).data = task.ask;
   }
@@ -88,7 +93,7 @@ async function serve(work, index, now) {
       draft.speedCheckMs = elapsedMs;
     } else if (step.variant === 'profile') {
       const questions = await getQuestionsByIds(questionIds(draft.items));
-      step.data = { axes: profileAxes(draft.items, questions) };
+      step.data = { axes: profileAxes(draft.items, questions, (await getBank()).statementByKey) };
     } else {
       const count = draft.items.filter(isAnswerable).length;
       const left = draft.items.slice(index).filter(isAnswerable).length;
@@ -150,10 +155,10 @@ async function toPublicStep(step) {
     case 'question': {
       const doc = (await getQuestionsByIds([step.questionId])).get(String(step.questionId));
       if (!doc) throw new Error(`step references missing question ${String(step.questionId)}`);
-      return { kind: 'question', ...toPublicQuestion(doc, step.order) };
+      return { kind: 'question', ...toPublicQuestion(doc, shownOrder(doc, step.order)) };
     }
     case 'statement': {
-      const statement = statementByKey(step.ref);
+      const statement = (await getBank()).statementByKey.get(step.ref);
       if (!statement) throw new Error(`step references missing statement "${step.ref}"`);
       if (statement.kind === 'likert') {
         return { kind: 'statement', scale: 'likert', text: statement.text, options: LIKERT.map(text) };
@@ -163,15 +168,19 @@ async function toPublicStep(step) {
     }
     case 'memorize': {
       if (step.variant === 'word') return { kind: 'memorize', variant: 'word', word: step.data.word };
-      // The sequence is on screen for a fixed time counted from when it was
-      // first served, so reloading the page doesn't buy a second look.
+      // A sequence or list is on screen for a fixed time counted from when it
+      // was first served, so reloading the page doesn't buy a second look.
       const remainingMs = Math.max(0, step.data.showMs - (Date.now() - step.servedAt.getTime()));
+      const timing = { showMs: step.data.showMs, remainingMs };
+      if (step.variant === 'words') {
+        return { kind: 'memorize', variant: 'words', words: remainingMs > 0 ? step.data.words : null, ...timing };
+      }
       return {
         kind: 'memorize',
         variant: 'digits',
-        digits: remainingMs > 0 ? step.data.digits : null,
-        showMs: step.data.showMs,
-        remainingMs,
+        symbols: step.data.symbols,
+        items: remainingMs > 0 ? step.data.items : null,
+        ...timing,
       };
     }
     case 'recall':
@@ -230,28 +239,34 @@ export async function submitAnswer(attempt, index, choice) {
   step.answeredAt = now;
 
   if (isAnswerable(step)) {
+    const question =
+      step.kind === 'question' ? (await getQuestionsByIds([step.questionId])).get(String(step.questionId)) : undefined;
+    // The options as they were shown (see toPublicStep).
+    const order = question ? shownOrder(question, step.order) : step.order;
     const optionCount =
       step.kind === 'recall'
         ? step.data.options.length
-        : (step.order?.length ?? LIKERT.length); // an agree/disagree statement has no order of its own
+        : (order?.length ?? LIKERT.length); // an agree/disagree statement has no order of its own
     if (choice === undefined || choice >= optionCount) {
       throw badRequest('That answer option does not exist.');
     }
     step.choice = choice;
 
     if (step.kind === 'question') {
-      const question = (await getQuestionsByIds([step.questionId])).get(String(step.questionId));
-      // Deleted from the bank mid-quiz: leave it unscored.
-      step.correct = question ? step.order[choice] === question.answerId : null;
+      // Gone from the database mid-quiz: leave it unscored.
+      step.correct = question ? order[choice] === question.answerId : null;
     } else if (step.kind === 'recall') {
       step.correct = choice === step.data.answer;
     }
 
     if (step.correct !== null) {
       Object.assign(draft, nextLevel(draft, step.correct));
-    } else if (statementByKey(step.ref)?.set === 'self') {
-      // Still in the self-rating: it decides where the difficulty starts.
-      draft.level = startLevel(selfRatings(draft.items));
+    } else {
+      const statements = (await getBank()).statementByKey;
+      if (statements.get(step.ref)?.set === 'self') {
+        // Still in the self-rating: it decides where the difficulty starts.
+        draft.level = startLevel(selfRatings(draft.items, statements));
+      }
     }
   }
 
@@ -279,7 +294,8 @@ export async function finalize(attempt) {
   for (const item of attempt.items) {
     if (item.answeredAt && item.answeredAt > lastAnswer) lastAnswer = item.answeredAt;
   }
-  const result = buildResult(quiz, attempt, questions, lastAnswer.getTime() - attempt.startedAt.getTime());
+  const { statementByKey } = await getBank();
+  const result = buildResult(quiz, attempt, questions, statementByKey, lastAnswer.getTime() - attempt.startedAt.getTime());
 
   const updated = await Attempt.findOneAndUpdate(
     { _id: attempt._id, status: 'in_progress' },

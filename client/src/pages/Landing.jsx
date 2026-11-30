@@ -139,7 +139,8 @@ export function Landing() {
               after that, questions get harder when you answer correctly and easier when you don't.
             </li>
             <li>
-              Now and then you are shown a word or a number sequence to remember. You will be asked about it later.
+              Now and then you are shown a word, a short list of words or a sequence of digits or letters to remember.
+              You will be asked about it later.
             </li>
             <li>Your time is shown but doesn't change your score.</li>
             <li>Closed the tab by accident? Come back on this device and continue where you left off.</li>

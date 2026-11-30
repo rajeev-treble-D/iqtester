@@ -61,8 +61,8 @@ describe('question bank', () => {
     for (const level of [1, 2, 3, 4, 5]) {
       expect(pickQuestion(bank, 'series', level, new Set()).difficulty).toBe(level);
     }
-    // No spatial question at level 5: the closest one there is.
-    expect(pickQuestion(bank, 'spatial', 5, new Set()).difficulty).toBe(3);
+    // No pattern question at level 5: the closest one there is.
+    expect(pickQuestion(bank, 'pattern', 5, new Set()).difficulty).toBe(4);
   });
 
   it('never repeats a question, and stops when the category is used up', () => {

@@ -25,6 +25,14 @@ const THETA_MIN = -4;
 const THETA_MAX = 4;
 const THETA_STEP = 0.1;
 
+/**
+ * Parameters for a question nobody has answered yet, from its authored level
+ * (1-5) and how many options it has.
+ */
+export function defaultIrt(difficulty, optionCount) {
+  return { a: 1.1, b: (difficulty - 3) * 0.9, c: Math.round((1 / optionCount) * 1000) / 1000 };
+}
+
 /** Probability that someone of ability `theta` answers the item correctly. */
 export function probabilityCorrect(theta, item) {
   return item.c + (1 - item.c) / (1 + Math.exp(-item.a * (theta - item.b)));

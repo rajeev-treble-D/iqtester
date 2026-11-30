@@ -2,13 +2,15 @@ import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 
 import { GROUPS, QUIZZES } from '../src/config/quizzes.js';
-import { DIMENSIONS, STATEMENTS, TRAITS, statementByKey } from '../src/content/statements.js';
+import { DIMENSIONS, STATEMENTS, TRAITS } from '../src/content/statements.js';
 import { SEED_QUESTIONS } from '../src/seed/questions.js';
-import { buildLayout, isAnswerable } from '../src/services/layout.js';
-import { digitTask, wordTask } from '../src/services/memory.js';
+import { buildLayout, isAnswerable, isTimed } from '../src/services/layout.js';
+import { WORD_SETS, listTask, sequenceTask, wordTask } from '../src/services/memory.js';
 import { indexBank } from '../src/services/questionBank.js';
 
+// No database here, so the bank holds the built-in statements.
 const bank = indexBank(SEED_QUESTIONS.map((q) => ({ ...q, _id: new Types.ObjectId() })));
+const statementByKey = (key) => bank.statementByKey.get(key);
 const quiz = (id) => QUIZZES.find((q) => q.id === id);
 const count = (steps, test) => steps.filter(test).length;
 
@@ -89,7 +91,7 @@ describe('quiz layout', () => {
     }
     const steps = buildLayout(quiz('strategy'), bank, { level: 3 });
     expect(steps.some((s) => statementByKey(s.ref)?.set === 'self')).toBe(false);
-    expect(count(steps, (s) => s.kind === 'question')).toBe(10);
+    expect(count(steps, (s) => s.kind === 'question')).toBe(15);
   });
 
   it('never repeats a statement', () => {
@@ -113,14 +115,22 @@ describe('quiz layout', () => {
     }
   });
 
-  it('keeps a number sequence and its question free of other memory tasks and screens', () => {
+  it('keeps a sequence or list and its question free of other memory tasks and screens', () => {
     for (const [q, steps] of layouts) {
       steps.forEach((step, i) => {
-        if (step.kind !== 'memorize' || step.variant !== 'digits') return;
+        if (step.kind !== 'memorize' || !isTimed(step)) return;
         const between = steps.slice(i + 1, step.pair);
-        expect(between.length, q.id).toBeLessThanOrEqual(q.digits.gap);
+        expect(between.length, q.id).toBeLessThanOrEqual(q.gap);
         for (const s of between) expect(['question', 'statement'], q.id).toContain(s.kind);
       });
+    }
+  });
+
+  it('gives every delayed task something to wait through', () => {
+    for (const [q, steps] of layouts) {
+      const delayed = (q.digits?.delayed ?? 0) + (q.lists?.delayed ?? 0);
+      const waited = count(steps, (s) => s.kind === 'memorize' && isTimed(s) && s.pair - steps.indexOf(s) - 1 === q.gap);
+      expect(waited, q.id).toBe(delayed);
     }
   });
 
@@ -130,6 +140,38 @@ describe('quiz layout', () => {
         if (step.kind !== 'memorize' || step.variant !== 'word') return;
         expect(count(steps.slice(i, step.pair), isAnswerable), q.id).toBeGreaterThanOrEqual(6);
       });
+    }
+  });
+
+  it('shows 15 to 25 questions from a bank of about 50 or more', () => {
+    for (const [q, steps] of layouts.filter(([x]) => x.id !== 'general')) {
+      expect(count(steps, isAnswerable), q.id).toBeGreaterThanOrEqual(15);
+      expect(count(steps, isAnswerable), q.id).toBeLessThanOrEqual(25);
+    }
+    const bankSize = (q) =>
+      Object.keys(q.questions ?? {}).reduce((n, category) => n + bank.byCategory.get(category).length, 0) +
+      Object.keys(q.statements ?? {}).reduce((n, set) => n + count(STATEMENTS, (s) => s.set === set), 0);
+    for (const q of QUIZZES.filter((x) => x.id !== 'general' && x.id !== 'memory')) {
+      expect(bankSize(q), q.id).toBeGreaterThanOrEqual(45);
+    }
+  });
+
+  it('reads every facet of a mindset equally, with some statements worded the other way round', () => {
+    for (const [q, steps] of layouts.filter(([x]) => x.kind === 'mindset')) {
+      const picked = steps.flatMap((s) => statementByKey(s.ref) ?? []);
+      for (const facet of Object.keys(TRAITS[q.trait].facets)) {
+        const own = picked.filter((s) => s.facet === facet);
+        expect(own.length, `${q.id}/${facet}`).toBe(5);
+        expect(count(own, (s) => s.reverse), `${q.id}/${facet}`).toBe(2);
+      }
+    }
+    // The general quiz draws two statements per mindset, from two different facets.
+    for (const [, steps] of layouts.filter(([x]) => x.id === 'general')) {
+      const picked = steps.flatMap((s) => statementByKey(s.ref) ?? []);
+      for (const trait of Object.keys(TRAITS)) {
+        const facets = picked.filter((s) => s.set === trait).map((s) => s.facet);
+        expect(new Set(facets).size, trait).toBe(2);
+      }
     }
   });
 
@@ -159,31 +201,77 @@ describe('quiz layout', () => {
 });
 
 describe('memory tasks', () => {
-  it('give one right answer among different options, at every level', () => {
-    for (let round = 0; round < 40; round++) {
+  it('sequences give one right answer among different options, at every level', () => {
+    const forms = new Set();
+    for (let round = 0; round < 80; round++) {
       for (const level of [1, 2, 3, 4, 5]) {
-        const { show, ask } = digitTask(level);
-        expect(new Set(show.digits).size).toBe(show.digits.length);
-        expect(show.digits.length).toBe(level + 3);
+        const { show, ask } = sequenceTask(level);
+        expect(new Set(show.items).size).toBe(show.items.length);
+        expect(show.items.length).toBe(level + 3);
+        for (const item of show.items) expect(item).toMatch(show.symbols === 'letters' ? /^[A-Z]$/ : /^\d$/);
         expect(new Set(ask.options).size).toBe(ask.options.length);
         expect(ask.options.length).toBeGreaterThanOrEqual(4);
-        expect(ask.answer).toBeGreaterThanOrEqual(0);
 
         const right = ask.options[ask.answer];
-        const position = /the (\d)\w\w digit/.exec(ask.text)?.[1];
-        if (position) expect(right).toBe(String(show.digits[position - 1]));
-        else if (ask.text.includes('reverse')) expect(right).toBe([...show.digits].reverse().join(' '));
-        else expect(right).toBe(show.digits.join(' '));
+        const position = /the (\d)\w\w (digit|letter)/.exec(ask.text)?.[1];
+        if (position) {
+          forms.add('position');
+          expect(right).toBe(show.items[position - 1]);
+        } else if (ask.text.includes('was not in')) {
+          forms.add('missing');
+          expect(show.items).not.toContain(right);
+          for (const other of ask.options.filter((o) => o !== right)) expect(show.items).toContain(other);
+        } else if (ask.text.includes('reverse')) {
+          forms.add('reverse');
+          expect(right).toBe([...show.items].reverse().join(' '));
+        } else {
+          forms.add('sequence');
+          expect(right).toBe(show.items.join(' '));
+        }
+      }
+    }
+    expect([...forms].sort()).toEqual(['missing', 'position', 'reverse', 'sequence']);
+  });
+
+  it('word lists give one right answer, with look-alikes as the wrong ones', () => {
+    for (let round = 0; round < 60; round++) {
+      for (const level of [1, 2, 3, 4, 5]) {
+        const { show, ask } = listTask(level);
+        expect(new Set(show.words).size).toBe(show.words.length);
+        expect(show.words.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(ask.options).size).toBe(ask.options.length);
+
+        const right = ask.options[ask.answer];
+        const others = ask.options.filter((o) => o !== right);
+        if (ask.text.includes('was not in')) {
+          expect(show.words).not.toContain(right);
+          for (const other of others) expect(show.words).toContain(other);
+        } else {
+          expect(show.words).toContain(right);
+          for (const other of others) expect(show.words).not.toContain(other);
+        }
       }
     }
   });
 
-  it('use a different word each time within an attempt', () => {
+  it('have enough words for the longest quiz without repeating one', () => {
+    const words = WORD_SETS.flat();
+    expect(new Set(words).size).toBe(words.length);
+    for (const set of WORD_SETS) expect(set).toHaveLength(5);
+
+    // The most any quiz can need: every single word, plus every list at its longest.
+    const need = Math.max(...QUIZZES.map((q) => (q.words?.length ?? 0) + 6 * ((q.lists?.immediate ?? 0) + (q.lists?.delayed ?? 0))));
+    expect(WORD_SETS.length).toBeGreaterThanOrEqual(need);
+  });
+
+  it('use different words each time within an attempt', () => {
     const first = wordTask();
     expect(first.ask.options[first.ask.answer]).toBe(first.show.word);
     expect(first.ask.options).toHaveLength(5);
     for (let i = 0; i < 30; i++) {
       expect(wordTask([first.show.word]).ask.options).not.toContain(first.show.word);
+      const list = listTask(5, [first.show.word]);
+      expect([...list.show.words, ...list.ask.options]).not.toContain(first.show.word);
     }
   });
 });

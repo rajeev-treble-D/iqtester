@@ -170,7 +170,8 @@ export function Test() {
           <h1 className="question__text">{step.prompt.text}</h1>
           {step.prompt.kind === 'text' ? (
             step.prompt.body && (
-              <p className="question__body" data-long={step.prompt.body.length > 44 || undefined}>
+              // A bare number series is shown large; anything with words in it reads as a sentence.
+              <p className="question__body" data-long={/[A-Za-z]{3}/.test(step.prompt.body) || undefined}>
                 {step.prompt.body}
               </p>
             )

@@ -890,6 +890,27 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
+.memo__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.memo__list li {
+  width: min(100%, 280px);
+  min-height: 52px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  font-size: clamp(20px, 4.4vw, 28px);
+  font-weight: 650;
+}
+
 .memo__timer {
   height: 4px;
   margin-top: 22px;

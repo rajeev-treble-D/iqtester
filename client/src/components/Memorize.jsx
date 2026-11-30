@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * Something to remember. A word stays until you say you have it. A number
- * sequence is on screen for a fixed time and then the quiz moves on by itself.
+ * Something to remember. A single word stays until you say you have it. A
+ * sequence (digits or letters) or a list of words is on screen for a fixed
+ * time, and then the quiz moves on by itself.
  *
- * `failed` means moving on didn't reach the server: the sequence stays
- * hidden and a button lets you try again.
+ * `failed` means moving on didn't reach the server: the content stays hidden
+ * and a button lets you try again.
  */
 export function Memorize({ step, busy, failed, onDone }) {
   return step.variant === 'word' ? (
     <WordCard step={step} busy={busy} onDone={onDone} />
   ) : (
-    <DigitsCard step={step} failed={failed} onDone={onDone} />
+    <TimedCard step={step} failed={failed} onDone={onDone} />
   );
 }
 
@@ -34,10 +35,11 @@ function WordCard({ step, busy, onDone }) {
   );
 }
 
-function DigitsCard({ step, failed, onDone }) {
+/** Milliseconds left on screen, counting down from what the server says is left; calls `onDone` at zero. */
+function useCountdown(remainingMs, onDone) {
   // Fixed when the step first appears; the server decides how much time is left.
-  const endsAt = useRef(Date.now() + step.remainingMs);
-  const [left, setLeft] = useState(step.remainingMs);
+  const endsAt = useRef(Date.now() + remainingMs);
+  const [left, setLeft] = useState(remainingMs);
   const done = useRef(onDone);
   done.current = onDone;
 
@@ -55,23 +57,43 @@ function DigitsCard({ step, failed, onDone }) {
     return () => window.clearInterval(id);
   }, []);
 
-  const visible = left > 0 && step.digits;
+  return left;
+}
+
+function TimedCard({ step, failed, onDone }) {
+  const left = useCountdown(step.remainingMs, onDone);
+  const list = step.variant === 'words';
+  const content = list ? step.words : step.items;
+  const visible = left > 0 && content;
   const seconds = Math.ceil(left / 1000);
+  const title = list
+    ? 'Memorize this list of words'
+    : step.symbols === 'letters'
+      ? 'Memorize this letter sequence'
+      : 'Memorize this number sequence';
 
   return (
     <>
       <header className="screen__head">
         <p className="eyebrow">Memory</p>
-        <h1 className="question__text">Memorize this number sequence</h1>
+        <h1 className="question__text">{title}</h1>
       </header>
       <div className="memo">
-        <div className="memo__digits" aria-live="off">
-          {(step.digits ?? []).map((digit, i) => (
-            <span className="memo__digit" key={i}>
-              {visible ? digit : ''}
-            </span>
-          ))}
-        </div>
+        {list ? (
+          <ul className="memo__list">
+            {(content ?? []).map((word, i) => (
+              <li key={i}>{visible ? word : ''}</li>
+            ))}
+          </ul>
+        ) : (
+          <div className="memo__digits">
+            {(content ?? []).map((item, i) => (
+              <span className="memo__digit" key={i}>
+                {visible ? item : ''}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="memo__timer" aria-hidden="true">
           <div className="memo__timer-bar" style={{ transform: `scaleX(${step.showMs ? left / step.showMs : 0})` }} />
         </div>

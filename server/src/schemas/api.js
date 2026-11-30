@@ -29,7 +29,8 @@ import { z } from 'zod';
  *   { kind: 'question', category: string, prompt: object, options: object[] } |
  *   { kind: 'statement', scale: 'likert' | 'choice', text: string, options: object[] } |
  *   { kind: 'memorize', variant: 'word', word: string } |
- *   { kind: 'memorize', variant: 'digits', digits: number[] | null, showMs: number, remainingMs: number } |
+ *   { kind: 'memorize', variant: 'digits', symbols: 'digits' | 'letters', items: string[] | null, showMs: number, remainingMs: number } |
+ *   { kind: 'memorize', variant: 'words', words: string[] | null, showMs: number, remainingMs: number } |
  *   { kind: 'recall', text: string, options: object[] } |
  *   { kind: 'info', variant: 'speed', percent: number | null } |
  *   { kind: 'info', variant: 'profile', axes: { id: string, label: string, value: number | null }[] } |

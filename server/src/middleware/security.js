@@ -26,11 +26,51 @@ export const webContentPolicy = helmet.contentSecurityPolicy({
   },
 });
 
+/**
+ * Policy for the admin panel's pages, when this process serves them as well
+ * (middleware/adminPanel.js). The same idea as the site's, plus what the
+ * Metronic theme needs: its font from Google Fonts, and the styles its
+ * components add while running. The one script written into the page itself
+ * (it picks light or dark before anything is drawn) is allowed by its hash,
+ * so scripts as a whole stay closed to anything injected.
+ */
+export const adminContentPolicy = (inlineScriptHashes = []) =>
+  helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", ...inlineScriptHashes],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  });
+
 /** Only our own web origins may call the API from a browser. */
 export const corsPolicy = cors({
   origin: env.corsOrigins,
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 600,
+});
+
+/**
+ * The admin panel signs in with a cookie, and a browser only sends a cookie
+ * across origins to a server that names that origin and allows credentials.
+ * So only the panel's own addresses (ADMIN_ORIGINS) are named here; the
+ * public site's origins get nothing from the admin API. X-Admin-Request is
+ * the panel's proof that a request is its own (middleware/adminAuth.js).
+ */
+export const adminCorsPolicy = cors({
+  origin: env.adminOrigins,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Request'],
   maxAge: 600,
 });
 

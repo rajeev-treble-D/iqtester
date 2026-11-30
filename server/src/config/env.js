@@ -28,6 +28,12 @@ const schema = z
     RATE_LIMIT_WINDOW_MS: int(1000, 3_600_000, 60_000),
     RATE_LIMIT_MAX: int(1, 100_000, 240),
     ATTEMPT_CREATE_LIMIT_PER_HOUR: int(1, 100_000, 20),
+    // Admin panel sessions are signed with this. Any long random text; left
+    // empty, the admin API (/api/v1/admin) answers 503 and nobody can sign in.
+    JWT_SECRET: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(32).max(500).optional()),
+    // Web addresses of the admin panel, comma-separated. Only these are
+    // answered with the headers a browser needs to send the session cookie.
+    ADMIN_ORIGINS: z.string().default('http://localhost:5174'),
   })
   .transform((v) => ({
     ...v,
@@ -37,6 +43,9 @@ const schema = z
       .map((s) => s.trim())
       .filter(Boolean),
     corsOrigins: v.CORS_ORIGINS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    adminOrigins: v.ADMIN_ORIGINS.split(',')
       .map((s) => s.trim())
       .filter(Boolean),
     isProd: v.NODE_ENV === 'production',

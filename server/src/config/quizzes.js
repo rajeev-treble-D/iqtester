@@ -11,8 +11,11 @@
  *   questions   bank questions per category. A category the bank can't fill
  *               gives fewer steps, never an error.
  *   statements  statements per set (content/statements.js), picked at random.
- *   digits      number-sequence memory tasks. `immediate` are asked straight
- *               away; `delayed` have `gap` other steps before the question.
+ *   digits      memory tasks with a sequence of digits or letters, on screen
+ *               for a few seconds. `immediate` are asked about straight away;
+ *               `delayed` have `gap` other steps before the question.
+ *   lists       the same, with a short list of words.
+ *   gap         how many other steps come before a delayed question (default 2).
  *   words       words to memorize. `show` / `ask` are positions in the quiz
  *               (0 = start, 1 = end); `ask` is a range, the point is random.
  *               Each word comes with its own look-alikes, so two words can be
@@ -48,7 +51,7 @@ const mindset = (id, title, blurb) => ({
   title,
   blurb,
   trait: id,
-  statements: { [id]: 12 },
+  statements: { [id]: 20 },
   info: [{ variant: 'progress', at: 0.65 }],
 });
 
@@ -72,7 +75,8 @@ export const QUIZZES = [
       basis: 1,
       approach: 3,
     },
-    digits: { immediate: 2, delayed: 2, gap: 2 },
+    digits: { immediate: 2, delayed: 2 },
+    gap: 2,
     words: [{ show: 0, ask: [0.35, 0.8] }],
     info: [
       { variant: 'speed', at: 0.25 },
@@ -89,7 +93,7 @@ export const QUIZZES = [
     blurb: 'Patterns, number series, shapes, odd one out and deduction.',
     scoreLabel: 'Your estimated IQ',
     selfView: ['self-puzzles', 'self-patterns', 'self-rotate'],
-    questions: { pattern: 2, matrix: 4, spatial: 2, series: 8, logic: 8 },
+    questions: { pattern: 3, matrix: 5, spatial: 3, series: 5, logic: 6 },
     info: [{ variant: 'speed', at: 0.5 }],
   },
   {
@@ -97,12 +101,14 @@ export const QUIZZES = [
     group: 'ability',
     kind: 'ability',
     title: 'Memory & Focus',
-    blurb: 'Memorize words and number sequences, then recall them, sometimes after other questions.',
+    blurb: 'Memorize words, word lists and sequences of digits or letters, then recall them, sometimes after other questions.',
     scoreLabel: 'Your memory score',
     selfView: ['self-number', 'self-track', 'self-focus'],
     // The bank questions are what you have to do between seeing a sequence and being asked about it.
-    questions: { series: 2, logic: 2 },
-    digits: { immediate: 5, delayed: 4, gap: 1 },
+    questions: { series: 3, logic: 3 },
+    digits: { immediate: 5, delayed: 4 },
+    lists: { immediate: 2, delayed: 2 },
+    gap: 1,
     // The two words overlap on purpose: the second is shown before the first is asked about.
     words: [
       { show: 0, ask: [0.6, 0.7] },
@@ -118,7 +124,7 @@ export const QUIZZES = [
     blurb: 'Planning ahead, weighing short term against long term, and preparing for what could go wrong.',
     scoreLabel: 'Your strategy score',
     selfView: ['self-ahead', 'self-backup', 'self-later'],
-    questions: { strategy: 10 },
+    questions: { strategy: 15 },
     info: [{ variant: 'speed', at: 0.5 }],
   },
   {
@@ -129,7 +135,7 @@ export const QUIZZES = [
     blurb: 'Telling a symptom from its cause, a cause from a coincidence, and a patch from a fix.',
     scoreLabel: 'Your analysis score',
     selfView: ['self-why', 'self-coincidence', 'self-source'],
-    questions: { rootcause: 10 },
+    questions: { rootcause: 15 },
     info: [{ variant: 'speed', at: 0.5 }],
   },
 
@@ -140,7 +146,7 @@ export const QUIZZES = [
     title: 'Decision-Making Style',
     blurb: 'Bold or careful, quick or deliberate, head or heart.',
     dimensions: ['risk', 'pace', 'basis'],
-    statements: { risk: 4, pace: 4, basis: 4 },
+    statements: { risk: 6, pace: 6, basis: 6 },
     info: [{ variant: 'progress', at: 0.6 }],
   },
   {
@@ -150,7 +156,7 @@ export const QUIZZES = [
     title: 'Problem-Solving Style',
     blurb: 'Do you try things out, read up first, ask for help, or break the problem into steps?',
     dimensions: ['approach'],
-    statements: { approach: 10 },
+    statements: { approach: 16 },
     info: [{ variant: 'progress', at: 0.6 }],
   },
 

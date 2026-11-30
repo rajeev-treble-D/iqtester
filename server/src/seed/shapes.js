@@ -181,6 +181,8 @@ export function cutOut(shapes, hole) {
   const inside = (x, y) => x > hole.x && x < hole.x + hole.w && y > hole.y && y < hole.y + hole.h;
   return shapes.flatMap((s) => {
     if (s.t === 'circle' && s.fill === 'solid') return inside(s.cx, s.cy) ? [] : [s];
+    // Tiles are laid out so that each one is wholly inside or wholly outside the cut-out.
+    if (s.t === 'rect') return inside(s.x + s.w / 2, s.y + s.h / 2) ? [] : [s];
     if (s.t !== 'line') return [s];
 
     // Liang-Barsky: find the part of the segment inside the hole, keep the rest.

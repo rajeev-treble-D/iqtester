@@ -26,6 +26,10 @@ export function parse(schema, data) {
   return result.data;
 }
 
+/** Zod's findings as flat `{ path, message }` pairs, for a form that shows each next to its field. */
+export const listIssues = (error) =>
+  error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
+
 export const notFoundHandler = (_req, _res, next) => next(notFound('Route'));
 
 export const errorHandler = (err, req, res, _next) => {

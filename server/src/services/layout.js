@@ -1,4 +1,3 @@
-import { STATEMENTS, statementByKey } from '../content/statements.js';
 import { cryptoRng, shuffle } from '../lib/random.js';
 
 /** Steps the test taker has to answer (the rest are just "continue"). */
@@ -6,6 +5,39 @@ export const isAnswerable = (step) =>
   !step.skipped && (step.kind === 'question' || step.kind === 'statement' || step.kind === 'recall');
 
 const times = (n, make) => Array.from({ length: Math.max(0, n) }, make);
+
+/** Memory tasks shown for a few seconds: a sequence of digits or letters, or a list of words. */
+export const isTimed = (step) => step.variant === 'digits' || step.variant === 'words';
+
+/**
+ * `wanted` statements from one set (`pool`). A set with facets (the mindset
+ * quizzes) is sampled evenly across them, and within a facet two statements in
+ * five are the ones worded the other way round - so a short quiz and a long
+ * one read every facet the same way, whichever statements happen to be drawn.
+ */
+function pickStatements(pool, wanted, rng) {
+  const byFacet = new Map();
+  for (const s of shuffle(pool, rng)) {
+    byFacet.set(s.facet, [...(byFacet.get(s.facet) ?? []), s]);
+  }
+  const queues = shuffle([...byFacet.values()], rng).map((facet) => {
+    const direct = facet.filter((s) => !s.reverse);
+    const reversed = facet.filter((s) => s.reverse);
+    const queue = [];
+    while (direct.length + reversed.length > 0) {
+      queue.push(...direct.splice(0, 1), ...reversed.splice(0, 1), ...direct.splice(0, 1));
+    }
+    return queue;
+  });
+
+  const picked = [];
+  for (let round = 0; picked.length < wanted && queues.some((q) => q.length > round); round++) {
+    for (const queue of queues) {
+      if (queue[round] && picked.length < wanted) picked.push(queue[round]);
+    }
+  }
+  return shuffle(picked, rng);
+}
 
 /**
  * Turn a quiz recipe (config/quizzes.js) into the ordered steps of one attempt.
@@ -16,6 +48,7 @@ const times = (n, make) => Array.from({ length: Math.max(0, n) }, make);
  *
  * Bank questions are only given a category here. The question itself is
  * chosen when the step is served, at the difficulty reached by then.
+ * Statements are chosen here, from the active ones in the bank.
  *
  * `level` is a starting difficulty carried over from an earlier General quiz;
  * with it there is nothing to self-rate.
@@ -26,7 +59,11 @@ export function buildLayout(quiz, bank, { rng = cryptoRng, level } = {}) {
       ? { kind: 'statement', ref: s.key, order: shuffle(s.options.map((o) => o.id), rng) }
       : { kind: 'statement', ref: s.key };
 
-  const intro = level ? [] : (quiz.selfView ?? []).flatMap((key) => statementByKey(key) ?? []).map(statement);
+  const active = (key) => {
+    const s = bank.statementByKey.get(key);
+    return s?.status === 'active' ? [s] : [];
+  };
+  const intro = level ? [] : (quiz.selfView ?? []).flatMap(active).map(statement);
 
   // A unit is one or more steps that stay together. Units within a group keep their order.
   let memoryId = 0;
@@ -48,12 +85,14 @@ export function buildLayout(quiz, bank, { rng = cryptoRng, level } = {}) {
     groups.push(times(Math.min(wanted, available), () => ({ steps: [{ kind: 'question', category }] })));
   }
   for (const [set, wanted] of Object.entries(quiz.statements ?? {})) {
-    const picked = shuffle(STATEMENTS.filter((s) => s.set === set), rng).slice(0, wanted);
-    groups.push(picked.map((s) => ({ steps: [statement(s)] })));
+    const pool = bank.statementsBySet.get(set) ?? [];
+    groups.push(pickStatements(pool, wanted, rng).map((s) => ({ steps: [statement(s)] })));
   }
   groups.push([
     ...times(quiz.digits?.immediate ?? 0, () => memory('digits')),
+    ...times(quiz.lists?.immediate ?? 0, () => memory('words')),
     ...times(quiz.digits?.delayed ?? 0, () => memory('digits', true)),
+    ...times(quiz.lists?.delayed ?? 0, () => memory('words', true)),
   ]);
 
   const jitter = () => rng(1000) / 1000;
@@ -68,15 +107,24 @@ export function buildLayout(quiz, bank, { rng = cryptoRng, level } = {}) {
   units.sort((a, b) => a.at - b.at);
 
   // Delayed recall: pull the next ordinary steps in between seeing and being asked.
+  const gap = quiz.gap ?? 2;
   const body = [];
   while (units.length > 0) {
     const unit = units.shift();
     if (!unit.delayed) {
+      // An ordinary step that a later delayed task needs in between is held
+      // back for it; otherwise the last tasks would end up with nothing to wait through.
+      const needed = units.filter((u) => u.delayed).length * gap;
+      const spare = units.filter((u) => !u.memory).length;
+      if (!unit.memory && needed > spare) {
+        units.splice(units.findIndex((u) => u.delayed) + 1, 0, unit);
+        continue;
+      }
       body.push(...unit.steps);
       continue;
     }
     const between = [];
-    for (let i = 0; i < units.length && between.length < (quiz.digits?.gap ?? 2); ) {
+    for (let i = 0; i < units.length && between.length < gap; ) {
       if (units[i].memory) i++;
       else between.push(...units.splice(i, 1)[0].steps);
     }
@@ -86,7 +134,7 @@ export function buildLayout(quiz, bank, { rng = cryptoRng, level } = {}) {
   const steps = [...intro, ...body];
 
   // In-between screens, by share of questions answered. Never between a
-  // sequence and its question, and never two in a row.
+  // sequence or list and its question, and never two in a row.
   const count = steps.filter(isAnswerable).length;
   for (const info of [...(quiz.info ?? [])].sort((a, b) => a.at - b.at)) {
     const target = Math.round(info.at * count);
@@ -99,7 +147,7 @@ export function buildLayout(quiz, bank, { rng = cryptoRng, level } = {}) {
         break;
       }
       if (isAnswerable(step)) answered++;
-      if (step.variant === 'digits') open += step.kind === 'memorize' ? 1 : -1;
+      if (isTimed(step)) open += step.kind === 'memorize' ? 1 : -1;
     }
   }
 
