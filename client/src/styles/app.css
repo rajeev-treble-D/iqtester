@@ -1053,6 +1053,126 @@ svg {
   color: var(--ink);
 }
 
+/* ------------------------------------------------------------------ result: certificate */
+
+.certificate {
+  display: grid;
+  gap: 18px;
+}
+
+.certificate h2 {
+  margin-bottom: 4px;
+}
+
+.certificate__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.certificate__lede {
+  color: var(--muted);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+
+.certificate__price {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.certificate__form {
+  display: grid;
+  gap: 16px;
+}
+
+.certificate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.certificate .notice,
+.certificate .panel__note {
+  margin-top: 0;
+}
+
+.certificate--done {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
+}
+
+.certificate--done p strong {
+  overflow-wrap: anywhere;
+}
+
+.certificate code {
+  font-size: 13px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field__label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.field__input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.field__input:focus-visible {
+  border-color: var(--accent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: 0;
+}
+
+.field__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field__input:disabled {
+  opacity: 0.7;
+}
+
+.field__hint,
+.field__error {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.field__error {
+  color: var(--danger);
+}
+
+@media (max-width: 520px) {
+  .certificate__head {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .certificate__actions .button {
+    flex: 1 1 auto;
+  }
+}
+
 .bars__fill[data-tone='warm'] {
   background: var(--warm);
 }

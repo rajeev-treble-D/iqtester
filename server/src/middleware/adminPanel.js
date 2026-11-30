@@ -51,5 +51,6 @@ export function inlineScriptHashes(page) {
 }
 
 export function adminPanel(dir) {
-  return webClient(dir, { policy: adminContentPolicy(inlineScriptHashes(readPage(dir) ?? '')) });
+  // The panel takes no payments, so it keeps the strict opener policy.
+  return webClient(dir, { policy: adminContentPolicy(inlineScriptHashes(readPage(dir) ?? '')), openerPolicy: null });
 }

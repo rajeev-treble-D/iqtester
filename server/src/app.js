@@ -10,6 +10,7 @@ import { adminCorsPolicy, apiLimiter, corsPolicy, noStore, securityHeaders } fro
 import { webClient } from './middleware/webClient.js';
 import { adminRouter } from './routes/admin.js';
 import { attemptsRouter } from './routes/attempts.js';
+import { paymentsRouter } from './routes/payments.js';
 import { quizzesRouter } from './routes/quizzes.js';
 
 export function createApp({ webDir, adminDir, jwtSecret = env.JWT_SECRET } = {}) {
@@ -46,6 +47,10 @@ export function createApp({ webDir, adminDir, jwtSecret = env.JWT_SECRET } = {})
     express.json({ limit: '256kb' }),
     adminRouter(jwtSecret),
   );
+
+  // Razorpay's webhook reads its own body (raw, to check the signature), so it
+  // comes before the JSON parser. No CORS: no browser calls it.
+  app.use('/api/v1/payments', noStore, paymentsRouter);
 
   app.use('/api', corsPolicy, noStore, apiLimiter, express.json({ limit: '10kb' }));
   app.use('/api/v1/quizzes', quizzesRouter);

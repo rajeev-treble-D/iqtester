@@ -1,9 +1,10 @@
+import { certificatesApi } from '@/features/certificates/certificatesApi';
 import { contentApi } from '@/features/content/contentApi';
 
 // Every slice that remembers answers from the server, apart from the one that
 // knows who is signed in. A slice added to the store is added here as well:
 // one left out keeps its cache across a sign-out.
-const DATA_APIS = [contentApi];
+const DATA_APIS = [contentApi, certificatesApi];
 
 /**
  * Forget everything the last admin loaded. Done on signing out, and again on

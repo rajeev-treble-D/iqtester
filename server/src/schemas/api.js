@@ -72,6 +72,43 @@ export const answerRequestSchema = z.strictObject({
 });
 
 /**
+ * Body of POST /attempts/:id/certificate. The name is printed with the PDF's
+ * built-in fonts, which have English letters (accents included) and nothing
+ * else - so that is what it may contain.
+ */
+export const certificateRequestSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .transform((value) => value.replace(/\s+/g, ' '))
+    .pipe(
+      z
+        .string()
+        .min(2, 'Enter your name.')
+        .max(60, 'Keep the name to 60 characters.')
+        .regex(/^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ .'-]*$/, 'Write the name in English letters.'),
+    ),
+  email: z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address.')),
+});
+
+/** Body of POST /attempts/:id/certificate/verify: what Razorpay Checkout hands the page after a payment. */
+export const paymentConfirmSchema = z.strictObject({
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]{6,40}$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]{6,40}$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/**
+ * GET /attempts/:id/certificate
+ * @typedef {object} CertificateStatus
+ * @property {boolean} available False when certificates are off or the quiz has no score.
+ * @property {number} [amount] Price in paise.
+ * @property {string} [currency]
+ * @property {boolean} [testMode] Sandbox keys: no real money moves.
+ * @property {{ status: 'pending' | 'paid', name: string, email: string, number: string | null, emailStatus: 'none' | 'sent' | 'failed' } | null} [certificate]
+ */
+
+/**
  * GET /attempts/:id/result. The shape depends on `kind`:
  *   ability - score, percentile, correct, total, areas[]
  *   general - everything in ability, plus profile[], mindset[], styles[], recommend[], level

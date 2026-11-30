@@ -41,13 +41,20 @@ describe('web client', () => {
     expect(icon.headers['cache-control']).toBe('public, max-age=3600');
   });
 
-  it('lets the page run its own code and call its own API, nothing else', async () => {
+  it('lets the page run its own code and Razorpay Checkout, nothing else', async () => {
     const page = await request(app).get('/').expect(200);
     const policy = page.headers['content-security-policy'];
+    const directive = (name) => policy.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+
     expect(policy).toContain("default-src 'self'");
+    expect(directive('script-src')).toBe("script-src 'self' https://*.razorpay.com");
+    expect(directive('frame-src')).toBe('frame-src https://*.razorpay.com');
+    // Checkout writes its own styles into the page; scripts stay closed to anything inline.
+    expect(directive('style-src')).toBe("style-src 'self' 'unsafe-inline'");
     expect(policy).toContain("frame-ancestors 'none'");
-    expect(policy).not.toContain('unsafe-inline');
     expect(page.headers['x-content-type-options']).toBe('nosniff');
+    // Netbanking and some wallets open a window that reports back to Checkout.
+    expect(page.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
   });
 
   it('keeps 404s as JSON for the API, missing files and non-page requests', async () => {

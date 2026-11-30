@@ -1,10 +1,12 @@
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details) {
     super(message);
     this.status = status;
     this.code = code;
+    /** When the server found a field wrong: `{ fieldErrors: { name: ['...'] } }`. */
+    this.details = details;
     this.name = 'ApiError';
   }
 
@@ -42,6 +44,7 @@ async function call(path, { method = 'GET', token, body } = {}) {
     res.status,
     parsed?.error?.code ?? 'unknown',
     parsed?.error?.message ?? 'Something went wrong. Please try again.',
+    parsed?.error?.details,
   );
 }
 
@@ -51,4 +54,8 @@ export const api = {
   state: (s) => call(`/attempts/${s.attemptId}`, { token: s.token }),
   answer: (s, body) => call(`/attempts/${s.attemptId}/answers`, { method: 'POST', token: s.token, body }),
   result: (s) => call(`/attempts/${s.attemptId}/result`, { token: s.token }),
+  certificate: (s) => call(`/attempts/${s.attemptId}/certificate`, { token: s.token }),
+  orderCertificate: (s, body) => call(`/attempts/${s.attemptId}/certificate`, { method: 'POST', token: s.token, body }),
+  verifyCertificate: (s, body) =>
+    call(`/attempts/${s.attemptId}/certificate/verify`, { method: 'POST', token: s.token, body }),
 };

@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import path from 'node:path';
-import { webContentPolicy } from './security.js';
+import { webContentPolicy, webOpenerPolicy } from './security.js';
 
 /**
  * Serves the built web client (client/dist) from the API process, so the
@@ -9,11 +9,13 @@ import { webContentPolicy } from './security.js';
  * The admin panel's build is served the same way under /admin, with a policy
  * of its own (middleware/adminPanel.js).
  */
-export function webClient(dir, { policy = webContentPolicy } = {}) {
+export function webClient(dir, { policy = webContentPolicy, openerPolicy = webOpenerPolicy } = {}) {
   const root = path.resolve(dir);
   const router = Router();
 
   router.use(policy);
+  // null: keep the strict one every response already has (app.js).
+  if (openerPolicy) router.use(openerPolicy);
 
   router.use(
     express.static(root, {

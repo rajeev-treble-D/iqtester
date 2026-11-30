@@ -91,9 +91,12 @@ describe('admin panel pages', () => {
     expect(policy).toContain("object-src 'none'");
     expect(page.headers['x-content-type-options']).toBe('nosniff');
 
-    // The public site keeps its own, stricter policy.
+    // The panel takes no payments: it keeps the strict opener policy.
+    expect(page.headers['cross-origin-opener-policy']).toBe('same-origin');
+
+    // The public site has its own policy: no fonts from Google, no inline scripts.
     const site = await request(app).get('/').expect(200);
-    expect(site.headers['content-security-policy']).not.toContain('unsafe-inline');
+    expect(site.headers['content-security-policy']).not.toContain("script-src 'self' 'unsafe-inline'");
     expect(site.headers['content-security-policy']).not.toContain('fonts.googleapis.com');
   });
 

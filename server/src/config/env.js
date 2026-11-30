@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 // Local development convenience; in production the platform injects env vars.
@@ -9,6 +10,11 @@ try {
 }
 
 const int = (min, max, fallback) => z.coerce.number().int().min(min).max(max).default(fallback);
+/** A setting that may be left out or left empty (`NAME=` in .env); both mean "not set". */
+const optional = (schema) => z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+// Where emails go while no SMTP server is set: files in server/outbox.
+const defaultOutbox = fileURLToPath(new URL('../../outbox', import.meta.url));
 
 const schema = z
   .object({
@@ -34,6 +40,24 @@ const schema = z
     // Web addresses of the admin panel, comma-separated. Only these are
     // answered with the headers a browser needs to send the session cookie.
     ADMIN_ORIGINS: z.string().default('http://localhost:5174'),
+
+    // Paid certificates (services/certificates.js). Razorpay's API keys: rzp_test_
+    // ones for the sandbox, rzp_live_ ones to take real money. While they are
+    // empty the result page does not offer a certificate.
+    RAZORPAY_KEY_ID: optional(z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]{6,40}$/, 'starts with rzp_test_ or rzp_live_')),
+    RAZORPAY_KEY_SECRET: optional(z.string().min(8).max(200)),
+    // Set when a webhook is added in the Razorpay dashboard; until then the
+    // webhook address answers 503 and payments are confirmed by the browser only.
+    RAZORPAY_WEBHOOK_SECRET: optional(z.string().min(8).max(200)),
+    CERTIFICATE_PRICE_INR: int(1, 100_000, 99),
+    // Printed on the certificate and used as the sender's name.
+    CERTIFICATE_ISSUER: z.string().trim().min(1).max(60).default('IQ Test'),
+
+    // Email. An SMTP address such as smtps://user:password@smtp.example.com:465.
+    // While it is empty nothing is sent: each email is written to MAIL_OUTBOX_DIR.
+    SMTP_URL: optional(z.string().regex(/^smtps?:\/\//, 'starts with smtp:// or smtps://')),
+    MAIL_FROM: z.string().trim().min(3).max(200).default('IQ Test <no-reply@localhost>'),
+    MAIL_OUTBOX_DIR: optional(z.string()),
   })
   .transform((v) => ({
     ...v,
@@ -50,6 +74,7 @@ const schema = z
       .filter(Boolean),
     isProd: v.NODE_ENV === 'production',
     isTest: v.NODE_ENV === 'test',
+    mailOutboxDir: v.MAIL_OUTBOX_DIR ?? defaultOutbox,
   }));
 
 const parsed = schema.safeParse(process.env);
@@ -60,6 +85,10 @@ if (!parsed.success) {
 const notAnAddress = parsed.data.dnsServers.find((server) => isIP(server) === 0);
 if (notAnAddress !== undefined) {
   console.error(`DNS_SERVERS must be IP addresses separated by commas; "${notAnAddress}" is not one.`);
+  process.exit(1);
+}
+if (Boolean(parsed.data.RAZORPAY_KEY_ID) !== Boolean(parsed.data.RAZORPAY_KEY_SECRET)) {
+  console.error('Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET together (both from the same Razorpay API key), or neither.');
   process.exit(1);
 }
 if (parsed.data.isProd && !parsed.data.mongoUriWasSet) {

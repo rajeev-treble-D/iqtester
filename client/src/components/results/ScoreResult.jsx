@@ -46,7 +46,7 @@ function Curve({ score }) {
  * percentile and a breakdown by skill. The General quiz adds a profile, a
  * mindset and style snapshot, and what to take next.
  */
-export function ScoreResult({ result, onStart, starting }) {
+export function ScoreResult({ result, onStart, starting, certificate = null }) {
   const general = result.kind === 'general';
   return (
     <>
@@ -73,6 +73,8 @@ export function ScoreResult({ result, onStart, starting }) {
           </div>
         </dl>
       </section>
+
+      {certificate}
 
       {general && (
         <section className="panel" aria-labelledby="profile">

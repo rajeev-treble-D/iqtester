@@ -18,6 +18,7 @@ import {
   statusInputSchema,
 } from '../schemas/index.js';
 import { adminView, changePassword, signIn } from '../services/adminAccounts.js';
+import { certificatePdf, listCertificates, resendCertificate } from '../services/certificates.js';
 import {
   createQuestion,
   createStatement,
@@ -50,6 +51,9 @@ function param(req, name, pattern, what) {
 }
 const questionId = (req) => param(req, 'id', OBJECT_ID, 'Question');
 const statementKey = (req) => param(req, 'key', KEY, 'Statement');
+const certificateId = (req) => param(req, 'id', OBJECT_ID, 'Certificate');
+
+const CERTIFICATE_LISTS = ['paid', 'pending', 'all'];
 
 /**
  * The session cookie. httpOnly, so no script in the panel can read it; only
@@ -195,6 +199,29 @@ export function adminRouter(secret) {
     const statement = await setStatementStatus(statementKey(req), 'retired');
     record(req, 'statement.retired', statement.key);
     res.json(statement);
+  });
+
+  /* certificates (paid for on the result page, services/certificates.js) */
+
+  router.get('/certificates', async (req, res) => {
+    const status = req.query.status ?? 'paid';
+    if (!CERTIFICATE_LISTS.includes(status)) throw notFound('Certificate list');
+    const page = Number(req.query.page ?? 1);
+    if (!Number.isInteger(page) || page < 1 || page > 100_000) throw notFound('Page');
+    res.json(await listCertificates({ status, page }));
+  });
+
+  router.post('/certificates/:id/resend', async (req, res) => {
+    const certificate = await resendCertificate(certificateId(req));
+    record(req, 'certificate.resend', certificate.number);
+    res.json(certificate);
+  });
+
+  router.get('/certificates/:id/pdf', async (req, res) => {
+    const { number, pdf } = await certificatePdf(certificateId(req));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="certificate-${number}.pdf"`);
+    res.send(pdf);
   });
 
   router.use(notFoundHandler);

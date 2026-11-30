@@ -13,18 +13,39 @@ export const securityHeaders = helmet({
 
 /**
  * Policy for the web pages, when this process also serves the client: the page
- * may load its own scripts, styles and images and call its own API - nothing else.
+ * may load its own scripts, styles and images and call its own API - and, for
+ * paying for a certificate, run Razorpay Checkout: its script, the payment
+ * form it shows in a frame, and the calls and images those make.
+ *
+ * Checkout's script lays out its window with styles it writes into the page,
+ * which change with each of its releases, so inline styles are allowed rather
+ * than pinned by hash. Inline scripts stay closed. Checkout also pulls in
+ * scripts of its own from other Razorpay hosts (cdn.razorpay.com: fraud
+ * checks), so Razorpay's hosts are named as a whole.
  */
+const RAZORPAY = 'https://*.razorpay.com';
 export const webContentPolicy = helmet.contentSecurityPolicy({
   useDefaults: false,
   directives: {
     defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", RAZORPAY],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    frameSrc: [RAZORPAY],
+    connectSrc: ["'self'", RAZORPAY],
+    imgSrc: ["'self'", 'data:', RAZORPAY],
     objectSrc: ["'none'"],
     baseUri: ["'self'"],
     formAction: ["'self'"],
     frameAncestors: ["'none'"],
   },
 });
+
+/**
+ * Some payment methods (netbanking, some wallets) open the bank's page in a
+ * new window that reports back to Checkout. Helmet's default opener policy
+ * ('same-origin') would cut that window off, so the web pages allow popups.
+ */
+export const webOpenerPolicy = helmet.crossOriginOpenerPolicy({ policy: 'same-origin-allow-popups' });
 
 /**
  * Policy for the admin panel's pages, when this process serves them as well
@@ -103,3 +124,6 @@ export const apiLimiter = limiter(env.RATE_LIMIT_WINDOW_MS, env.RATE_LIMIT_MAX);
 
 /** Starting tests is the expensive, abusable operation - limit it much harder. */
 export const createAttemptLimiter = limiter(60 * 60 * 1000, env.ATTEMPT_CREATE_LIMIT_PER_HOUR);
+
+/** Each certificate request can call Razorpay and send an email: plenty for a person, little for a script. */
+export const certificateOrderLimiter = limiter(60 * 60 * 1000, 30);

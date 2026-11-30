@@ -8,3 +8,6 @@ coverage/
 .DS_Store
 .vite/
 backup-*.zip
+
+# Emails written instead of sent while SMTP_URL is empty (server/src/services/mailer.js).
+outbox/

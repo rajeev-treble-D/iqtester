@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { ApiError, api } from '../api/client';
 import { Brand } from '../components/Brand';
+import { CertificateOffer } from '../components/CertificateOffer';
 import { MindsetResult } from '../components/results/MindsetResult';
 import { ScoreResult } from '../components/results/ScoreResult';
 import { StyleResult } from '../components/results/StyleResult';
@@ -13,6 +14,7 @@ export function Result() {
   const navigate = useNavigate();
   const { quizId } = useParams();
   const [result, setResult] = useState(null);
+  const [session, setSession] = useState(null);
   const [error, setError] = useState(null);
   const { start, starting, error: startError } = useStartQuiz();
 
@@ -30,6 +32,7 @@ export function Result() {
         if (cancelled) return;
         // Later quizzes start at the difficulty reached here.
         if (value.kind === 'general') saveLevel(value.level);
+        setSession(session);
         setResult(value);
       })
       .catch((err) => {
@@ -74,7 +77,12 @@ export function Result() {
             ) : result.kind === 'mindset' ? (
               <MindsetResult result={result} />
             ) : (
-              <ScoreResult result={result} onStart={start} starting={starting} />
+              <ScoreResult
+                result={result}
+                onStart={start}
+                starting={starting}
+                certificate={<CertificateOffer key={session.attemptId} session={session} />}
+              />
             )}
 
             <div className="hero__actions">

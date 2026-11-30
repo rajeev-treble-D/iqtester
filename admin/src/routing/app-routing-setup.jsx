@@ -12,6 +12,7 @@ import Login from '@/pages/auth/login';
 import Dashboard from '@/pages/layout-1/dashboard/dashboard';
 import QuizPage from '@/pages/layout-1/quizzes/quiz';
 import ItemFormPage from '@/pages/layout-1/quizzes/item-form';
+import CertificatesPage from '@/pages/layout-1/certificates/certificates';
 
 const NotFound = () => (
   <div className="container flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
@@ -85,6 +86,8 @@ export function AppRoutingSetup() {
         <Route path="quizzes/:quizId" element={<QuizPage />} />
         <Route path="quizzes/:quizId/:poolId" element={<QuizPage />} />
         <Route path="quizzes/:quizId/:poolId/:itemId" element={<ItemFormPage />} />
+
+        <Route path="certificates" element={<CertificatesPage />} />
 
         <Route path="*" element={<NotFound />} />
       </Route>

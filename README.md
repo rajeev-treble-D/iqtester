@@ -289,6 +289,44 @@ the other way round and are reversed before averaging. These results are for
 self-reflection and say so; a high Academic Stress result adds a line pointing
 to a counsellor, teacher or trusted person.
 
+## Certificates
+
+The result page of a quiz with a score (the General quiz and the Thinking
+skills quizzes) offers a PDF certificate for `CERTIFICATE_PRICE_INR` (₹99 by
+default), paid with [Razorpay](https://razorpay.com):
+
+1. The visitor types the name to print and an email address. The server
+   stores a `pending` certificate and creates a Razorpay order for the price.
+2. Razorpay Checkout opens on the page. After a successful payment it hands
+   the page a signature, which goes back to the server. The server checks it,
+   looks the payment up at Razorpay, and marks the certificate `paid`.
+3. The server draws the PDF (`server/src/services/certificatePdf.js`: name,
+   quiz, score, percentile, certificate number) and emails it.
+
+A payment the page never reports (tab closed too soon) is still picked up: by
+the webhook if one is set up, and otherwise the next time that result page is
+opened. Everything else is in `server/src/services/certificates.js`. The admin
+panel's **Certificates** page lists them, with totals, the PDF, and "Send
+again" for an email that failed.
+
+**Switching it on.** Certificates are off until `server/.env` has Razorpay API
+keys. For the sandbox: in the Razorpay Dashboard switch to Test Mode, then
+Account & Settings → API Keys → Generate Key, and put both values in
+`RAZORPAY_KEY_ID` (`rzp_test_...`) and `RAZORPAY_KEY_SECRET`. Test mode moves
+no money: pay with one of Razorpay's test cards or the UPI ID
+`success@razorpay`. For real payments, use `rzp_live_` keys from an activated
+account.
+
+**Email.** Without `SMTP_URL` nothing is sent: each email is written to
+`server/outbox/` as an `.eml` file with the PDF beside it, which is enough to
+try the whole flow. Set `SMTP_URL` (Gmail with an app password, Brevo,
+Resend, Amazon SES...) and `MAIL_FROM` to send for real.
+
+**Webhook (optional).** Once the API has a public address, add a webhook in
+the Razorpay Dashboard pointing at `https://<api>/api/v1/payments/razorpay/webhook`
+for the events `payment.captured` and `order.paid`, and put its secret in
+`RAZORPAY_WEBHOOK_SECRET`. Until then that address answers 503.
+
 ## Security
 
 - **Answers never leave the server.** The browser receives only what to draw.
@@ -329,8 +367,19 @@ to a counsellor, teacher or trusted person.
     change is logged with who made it.
 - **Rendering:** figure data is mapped to SVG attributes by React; no HTML or
   SVG markup from the database is ever injected into the page.
-- **Data:** no personal data is collected. Unfinished attempts delete themselves
-  after `ATTEMPT_PURGE_DAYS` (TTL index).
+- **Payments** (see [Certificates](#certificates)): the price is set on the
+  server, never taken from the page. A certificate is marked paid only after
+  Razorpay's signature checks out with the key secret and Razorpay itself
+  confirms a captured payment of that amount for that order; webhooks are
+  checked against the webhook secret over the raw body. Becoming paid is one
+  conditional update, so however many of these arrive, the email goes once.
+  The site's Content-Security-Policy lets in Razorpay's hosts for scripts,
+  frames, calls and images, and inline styles (Checkout writes its own);
+  inline scripts stay blocked.
+- **Data:** taking a quiz collects no personal data. Buying a certificate
+  stores the name and email typed for it, with the payment ids, in the
+  `certificates` collection; card and UPI details go to Razorpay only.
+  Unfinished attempts delete themselves after `ATTEMPT_PURGE_DAYS` (TTL index).
 
 ## Scaling
 
