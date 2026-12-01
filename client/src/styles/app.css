@@ -348,8 +348,13 @@ svg {
     opacity 0.12s ease;
 }
 
-.option:hover:not(:disabled) {
-  border-color: var(--ink);
+/* Hover only where there is a mouse (a phone keeps "hover" on whatever was
+   last tapped), and only once it has moved since the options appeared: the
+   next question's options come up under a still pointer (components/Options.jsx). */
+@media (hover: hover) and (pointer: fine) {
+  .options[data-pointer='moved'] .option:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
 }
 
 .option:focus-visible,
@@ -810,8 +815,10 @@ svg {
   background: color-mix(in srgb, var(--warm) 16%, var(--surface));
 }
 
+/* Thicker than the hover border, so a picked answer never looks like a hovered one. */
 .options--likert .option[data-selected] {
   border-color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
 .screen {
